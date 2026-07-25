@@ -375,9 +375,11 @@ const ProductPage = () => {
   }, [fetchData]);
 
   const mediaSafe = useMemo(() => {
-    // Filter out any invalid media items
     if (!product?.media || !Array.isArray(product.media)) return [];
-    return product.media.filter(item => item && item.url);
+    const firstImage =
+      product.media.find((item) => item?.url && item.type === "image") ||
+      product.media.find((item) => item?.url);
+    return firstImage ? [firstImage] : [];
   }, [product]);
 
   const variants = useMemo(() => product?.quantity || [], [product]);
