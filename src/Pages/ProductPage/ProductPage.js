@@ -145,6 +145,13 @@ const toNum = (v, fallback = 0) => {
 };
 const toCssUrl = (url) =>
   url ? `url("${url.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")` : "none";
+const isImageMedia = (item) => {
+  const url = toStr(item?.url).split("?")[0];
+  return (
+    item?.type === "image" ||
+    /\.(avif|gif|jpe?g|png|webp|bmp|svg)$/i.test(url)
+  );
+};
 
 /** ---------- FAQ Accordion Component ---------- */
 const FAQItem = ({ question, answer, isOpen, onClick }) => {
@@ -376,11 +383,14 @@ const ProductPage = () => {
 
   const mediaSafe = useMemo(() => {
     if (!product?.media || !Array.isArray(product.media)) return [];
-    const firstImage =
-      product.media.find((item) => item?.url && item.type === "image") ||
-      product.media.find((item) => item?.url);
-    return firstImage ? [firstImage] : [];
+    return product.media.filter((item) => item?.url && isImageMedia(item));
   }, [product]);
+
+  useEffect(() => {
+    if (selectedImageIndex >= mediaSafe.length) {
+      setSelectedImageIndex(0);
+    }
+  }, [mediaSafe.length, selectedImageIndex]);
 
   const variants = useMemo(() => product?.quantity || [], [product]);
   const selectedVariant = variants[selectedVariantIndex] || null;
