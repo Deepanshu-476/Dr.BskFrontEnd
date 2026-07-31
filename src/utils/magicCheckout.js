@@ -55,6 +55,19 @@ export const openMagicCheckout = async ({
     userData?._id ||
     `guest_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
 
+  const derivedAddress =
+    userData?.address ||
+    userData?.selectedAddress ||
+    userData?.fullAddress ||
+    userData?.shippingAddress ||
+    userData?.billingAddress ||
+    (Array.isArray(userData?.addresses) && userData.addresses.length > 0
+      ? (typeof userData.addresses[0] === "string"
+          ? userData.addresses[0]
+          : userData.addresses[0]?.fullAddress || userData.addresses[0]?.address || "")
+      : "") ||
+    "";
+
   const orderPayload = {
     userId,
     items,
@@ -66,6 +79,7 @@ export const openMagicCheckout = async ({
     ...(userData?.phone || userData?.mobile
       ? { phone: userData.phone || userData.mobile }
       : {}),
+    ...(derivedAddress ? { address: derivedAddress } : {}),
   };
 
   const orderResponse = await axiosInstance.post(
