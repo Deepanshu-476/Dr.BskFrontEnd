@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import './OrderPage.css';
 import Header from '../../components/Header/Header';
 import Footer from '../../components/Footer/Footer';
@@ -46,6 +46,10 @@ function formatDate(dateString) {
 
 function getOrderDisplayId(order = {}) {
   return order.orderId || `BSK-O-${String(order._id || '').slice(-8).toUpperCase()}`;
+}
+
+function getOrderId(order = {}) {
+  return order._id || order.id;
 }
 
 function getEstimatedRefundDays(refundInfo) {
@@ -132,8 +136,15 @@ const OrderPage = () => {
   const [showModal, setShowModal] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navigate = useNavigate();
-  const userData = JSON.parse(localStorage.getItem('userData') || '{}');
+  const userData = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('userData') || '{}');
+    } catch (error) {
+      return {};
+    }
+  }, []);
   const userEmail = userData?.email;
+  const userId = userData?._id || userData?.id;
 
   const fetchLivePaymentStatus = useCallback(async (orderId) => {
     try {
@@ -157,22 +168,21 @@ const OrderPage = () => {
 
   // Guest orders link function
   const linkGuestOrders = useCallback(async () => {
-    if (!userData.email || !userData._id) return;
+    if (!userEmail || !userId) return;
 
     try {
       const response = await axiosInstance.post('/api/orders/link-guest-orders', {
-        email: userData.email,
-        userId: userData._id
+        email: userEmail,
+        userId
       });
       
       if (response.data.linkedCount > 0) {
         console.log(`✅ Linked ${response.data.linkedCount} guest orders`);
-        fetchOrdersByEmail();
       }
     } catch (error) {
       console.error('Error linking guest orders:', error);
     }
-  }, [userData.email, userData._id]);
+  }, [userEmail, userId]);
 
   // Email से orders fetch function
   const fetchOrdersByEmail = useCallback(async () => {
@@ -182,14 +192,15 @@ const OrderPage = () => {
       await linkGuestOrders();
 
       // User ID से try
-      if (userData.id) {
+      if (userId) {
         try {
-          const response = await axiosInstance.get(`/api/orders/user/${userData.id}`);
+          const response = await axiosInstance.get(`/api/orders/${userId}`);
           if (response.data.orders && response.data.orders.length > 0) {
             const ordersWithLiveStatus = await Promise.all(
               response.data.orders.map(async (order) => {
-                const paymentInfo = await fetchLivePaymentStatus(order.id);
-                const refundInfo = await fetchRefundStatus(order.id);
+                const orderId = getOrderId(order);
+                const paymentInfo = await fetchLivePaymentStatus(orderId);
+                const refundInfo = await fetchRefundStatus(orderId);
                 return {
                   ...order,
                   paymentInfo: paymentInfo || order.paymentInfo,
@@ -212,7 +223,7 @@ const OrderPage = () => {
       }
 
       // Email से orders fetch
-      const response = await axiosInstance.get(`/api/orders/email/${userEmail}`);
+      const response = await axiosInstance.get(`/api/orders/by-email/${encodeURIComponent(userEmail)}`);
       
       const ordersData = response.data.orders || [];
       
@@ -224,8 +235,9 @@ const OrderPage = () => {
       
       const ordersWithLiveStatus = await Promise.all(
         userOrders.map(async (order) => {
-          const paymentInfo = await fetchLivePaymentStatus(order._id);
-          const refundInfo = await fetchRefundStatus(order._id);
+          const orderId = getOrderId(order);
+          const paymentInfo = await fetchLivePaymentStatus(orderId);
+          const refundInfo = await fetchRefundStatus(orderId);
 
           return {
             ...order,
@@ -247,17 +259,18 @@ const OrderPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [userData._id, userEmail, fetchLivePaymentStatus, fetchRefundStatus, linkGuestOrders]);
+  }, [userEmail, userId, fetchLivePaymentStatus, fetchRefundStatus, linkGuestOrders]);
 
   const fetchOrdersSilently = useCallback(async () => {
     try {
-      const response = await axiosInstance.get(`/api/orders/by-email/${userEmail}`);
+      const response = await axiosInstance.get(`/api/orders/by-email/${encodeURIComponent(userEmail)}`);
       const ordersData = response.data.orders || [];
       
       const ordersWithLiveStatus = await Promise.all(
         ordersData.map(async (order) => {
-          const paymentInfo = await fetchLivePaymentStatus(order._id);
-          const refundInfo = await fetchRefundStatus(order._id);
+          const orderId = getOrderId(order);
+          const paymentInfo = await fetchLivePaymentStatus(orderId);
+          const refundInfo = await fetchRefundStatus(orderId);
           return {
             ...order,
             paymentInfo: paymentInfo || order.paymentInfo,
@@ -279,7 +292,7 @@ const OrderPage = () => {
   // Authentication check
   useEffect(() => {
     const checkAuthAndLinkOrders = async () => {
-      if (!userData.email) {
+      if (!userEmail) {
         navigate('/login');
         return;
       }
@@ -287,11 +300,11 @@ const OrderPage = () => {
       setIsAuthenticated(true);
       
       // Guest orders link
-      if (userData._id) {
+      if (userId) {
         try {
           const linkResponse = await axiosInstance.post('/api/orders/link-guest-orders', {
-            email: userData.email,
-            userId: userData._id
+            email: userEmail,
+            userId
           });
           
           if (linkResponse.data.linkedCount > 0) {
@@ -304,7 +317,7 @@ const OrderPage = () => {
     };
 
     checkAuthAndLinkOrders();
-  }, [navigate, userData]);
+  }, [navigate, userEmail, userId]);
 
   // Initial fetch and periodic updates
   useEffect(() => {
@@ -321,8 +334,9 @@ const OrderPage = () => {
 
   const openOrderDetails = async (order) => {
     try {
-      const paymentInfo = await fetchLivePaymentStatus(order._id);
-      const refundInfo = await fetchRefundStatus(order._id);
+      const orderId = getOrderId(order);
+      const paymentInfo = await fetchLivePaymentStatus(orderId);
+      const refundInfo = await fetchRefundStatus(orderId);
 
       setSelectedOrder({
         ...order,
