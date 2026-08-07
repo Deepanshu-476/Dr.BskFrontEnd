@@ -171,11 +171,11 @@ const statusOptions = [
   'Refunded'
 ];
 
-const paymentStatusOptions = [
-  'Pending',
-  'Paid',
-  'COD'
-];
+const getPaymentDropdownOptions = (currentStatus) => {
+  if (currentStatus === 'Paid') return ['Paid'];
+  if (currentStatus === 'COD') return ['COD', 'Paid'];
+  return ['Pending', 'Paid'];
+};
 
 // Helper functions
 const safeString = (value, defaultValue = '') => {
@@ -924,8 +924,8 @@ const PharmaOrder = () => {
       if (newPaymentStatus === 'Paid') {
         backendStatus = 'captured';
       } else if (newPaymentStatus === 'COD') {
-        backendStatus = 'cod';
-        displayStatus = 'COD';
+        backendStatus = 'captured';
+        displayStatus = 'Paid';
       } else if (newPaymentStatus === 'Pending') {
         backendStatus = 'pending';
       }
@@ -1295,6 +1295,7 @@ const PharmaOrder = () => {
                     const items = order.items || [];
                     const firstItem = items[0];
                     const currentPaymentStatus = getPaymentStatusValue(order);
+                    const rowPaymentStatusOptions = getPaymentDropdownOptions(currentPaymentStatus);
                     
                     return (
                       <TableRow key={order._id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
@@ -1350,11 +1351,11 @@ const PharmaOrder = () => {
                             <FormControl size="small" sx={{ minWidth: '90px' }}>
                               <Select
                                 value={currentPaymentStatus}
-                                disabled={updatingPaymentId === order._id}
+                                disabled={updatingPaymentId === order._id || currentPaymentStatus === 'Paid'}
                                 onChange={(e) => updatePaymentStatus(order._id, e.target.value)}
                                 sx={{ fontSize: '11px', height: '28px' }}
                               >
-                                {paymentStatusOptions.map((status) => (
+                                {rowPaymentStatusOptions.map((status) => (
                                   <MenuItem key={status} value={status} sx={{ fontSize: '11px', py: 0.5 }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                                       <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 

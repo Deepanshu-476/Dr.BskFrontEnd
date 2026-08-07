@@ -251,6 +251,21 @@ const getMrpPrice = (product, variant) => {
   return variant?.mrp ?? product.mrp ?? product.retail_price ?? null;
 };
 
+const getProductImageUrl = (product) => {
+  const media = Array.isArray(product?.media) ? product.media : [];
+  const imageMedia =
+    media.find((item) => item?.url && item.type === "image") ||
+    media.find((item) => item?.url);
+
+  if (!imageMedia?.url) return "/medicineFallbackImg.jpeg";
+  return JoinUrl(API_URL, imageMedia.url);
+};
+
+const handleProductImageError = (event) => {
+  event.currentTarget.onerror = null;
+  event.currentTarget.src = "/medicineFallbackImg.jpeg";
+};
+
 const EMPTY_ARR = [];
 const selectCartItems = (state) => state.cart?.items ?? EMPTY_ARR;
 
@@ -842,15 +857,17 @@ const Fever = () => {
                             {paginatedProducts.map((product) => {
                               const quantity = getQuantity(product._id);
                               const wholesalePrice = product.wholesale_price || 0;
+                              const productImageUrl = getProductImageUrl(product);
 
                               return (
                                 <tr key={product._id}>
                                   <td>
                                     <img
-                                      src={JoinUrl(API_URL, product.media?.[0]?.url)}
+                                      src={productImageUrl}
                                       alt={product.name}
                                       className="table-product-image"
                                       loading="lazy"
+                                      onError={handleProductImageError}
                                       onClick={() => handleGoToProductPage(product)}
                                     />
                                   </td>
@@ -900,6 +917,7 @@ const Fever = () => {
                           const mrpPrice = product.originalPrice;
                           const quantity = getQuantity(product._id);
                           const hasDiscount = mrpPrice && mrpPrice > consumerPrice;
+                          const productImageUrl = getProductImageUrl(product);
 
                           return (
                             <div key={product._id} className="product-card">
@@ -911,9 +929,10 @@ const Fever = () => {
                                 )}
                                 <div className="product-image">
                                   <img 
-                                    src={JoinUrl(API_URL, product.media?.[0]?.url)} 
+                                    src={productImageUrl}
                                     alt={product.name} 
-                                    loading="lazy" 
+                                    loading="lazy"
+                                    onError={handleProductImageError}
                                   />
                                 </div>
                                 <div className="product-details">
