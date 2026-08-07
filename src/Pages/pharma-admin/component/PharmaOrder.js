@@ -171,11 +171,11 @@ const statusOptions = [
   'Refunded'
 ];
 
-const paymentStatusOptions = [
-  'Pending',
-  'Paid',
-  'COD'
-];
+const getPaymentDropdownOptions = (currentStatus) => {
+  if (currentStatus === 'Paid') return ['Paid'];
+  if (currentStatus === 'COD') return ['COD', 'Paid'];
+  return ['Pending', 'Paid'];
+};
 
 // Helper functions
 const safeString = (value, defaultValue = '') => {
@@ -212,6 +212,15 @@ const getCustomerName = (order) => {
   return 'Guest User';
 };
 
+const createEmptyAddOrderItem = (overrides = {}) => ({
+  localId: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+  productId: '',
+  productName: '',
+  price: '',
+  quantity: 1,
+  ...overrides,
+});
+
 const PharmaOrder = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -244,12 +253,9 @@ const PharmaOrder = () => {
     email: '',
     phone: '',
     address: '',
-    productId: '',
-    productName: '',
-    price: '',
-    quantity: 1,
     codCharge: 99,
-    isWholesaler: false
+    isWholesaler: false,
+    items: [createEmptyAddOrderItem()]
   });
   const [filters, setFilters] = useState({
     search: '',
@@ -504,23 +510,66 @@ const PharmaOrder = () => {
     setAddOrderForm((prev) => ({ ...prev, [field]: value }));
   };
 
+  const handleOrderItemChange = (itemIndex, field, value) => {
+    setAddOrderForm((prev) => {
+      const items = [...prev.items];
+      const currentItem = { ...(items[itemIndex] || createEmptyAddOrderItem()) };
+
+      if (field === 'productId') {
+        const selectedProduct = products.find((product) => product._id === value);
+        currentItem.productId = value;
+        currentItem.productName = selectedProduct?.name || '';
+        currentItem.price = selectedProduct ? getProductPrice(selectedProduct, prev.isWholesaler) : '';
+      } else if (field === 'productName') {
+        currentItem.productName = value;
+      } else if (field === 'price') {
+        currentItem.price = value;
+      } else if (field === 'quantity') {
+        currentItem.quantity = value;
+      } else {
+        currentItem[field] = value;
+      }
+
+      items[itemIndex] = currentItem;
+      return { ...prev, items };
+    });
+  };
+
   const handleProductSelection = (productId) => {
-    const selectedProduct = products.find((product) => product._id === productId);
-    setAddOrderForm((prev) => ({
-      ...prev,
-      productId,
-      productName: selectedProduct?.name || prev.productName,
-      price: selectedProduct ? getProductPrice(selectedProduct, prev.isWholesaler) : prev.price
-    }));
+    handleOrderItemChange(0, 'productId', productId);
   };
 
   const handleCustomerTypeChange = (isWholesaler) => {
     setAddOrderForm((prev) => {
-      const selectedProduct = products.find((product) => product._id === prev.productId);
+      const items = prev.items.map((item) => {
+        const selectedProduct = products.find((product) => product._id === item.productId);
+        if (!selectedProduct) return item;
+        return {
+          ...item,
+          price: getProductPrice(selectedProduct, isWholesaler)
+        };
+      });
       return {
         ...prev,
         isWholesaler,
-        price: selectedProduct ? getProductPrice(selectedProduct, isWholesaler) : prev.price
+        items
+      };
+    });
+  };
+
+  const handleAddOrderItem = () => {
+    setAddOrderForm((prev) => ({
+      ...prev,
+      items: [...prev.items, createEmptyAddOrderItem()]
+    }));
+  };
+
+  const handleRemoveOrderItem = (itemIndex) => {
+    setAddOrderForm((prev) => {
+      const nextItems = prev.items.filter((_, idx) => idx !== itemIndex);
+      return {
+        ...prev,
+        items: nextItems.length > 0 ? nextItems : [createEmptyAddOrderItem()]
       };
     });
   };
@@ -538,12 +587,9 @@ const PharmaOrder = () => {
       email: '',
       phone: '',
       address: '',
-      productId: '',
-      productName: '',
-      price: '',
-      quantity: 1,
       codCharge: 99,
-      isWholesaler: false
+      isWholesaler: false,
+      items: [createEmptyAddOrderItem()]
     });
   };
 
@@ -553,13 +599,15 @@ const PharmaOrder = () => {
     resetAddOrderForm();
   };
 
-  const addOrderBaseAmount = safeNumber(addOrderForm.price, 0) * safeNumber(addOrderForm.quantity, 1);
+  const addOrderBaseAmount = addOrderForm.items.reduce((sum, item) => {
+    const price = safeNumber(item.price, 0);
+    const quantity = safeNumber(item.quantity, 0);
+    return sum + (price * quantity);
+  }, 0);
   const addOrderTotalAmount = addOrderBaseAmount + safeNumber(addOrderForm.codCharge, 0);
 
   const handleCreateManualOrder = async () => {
     const phone = safeString(addOrderForm.phone).replace(/^\+91/, '').replace(/^91/, '').trim();
-    const price = safeNumber(addOrderForm.price, 0);
-    const quantity = safeNumber(addOrderForm.quantity, 0);
 
     if (!addOrderForm.customerName.trim() || !addOrderForm.email.trim() || !addOrderForm.address.trim()) {
       showSnackbar('Please fill customer name, email and address', 'warning');
@@ -573,8 +621,24 @@ const PharmaOrder = () => {
       showSnackbar('Please enter a valid 10-digit phone number', 'warning');
       return;
     }
-    if (!addOrderForm.productId.trim() || !addOrderForm.productName.trim() || price <= 0 || quantity < 1) {
-      showSnackbar('Please select/enter a product with valid price and quantity', 'warning');
+
+    const validItems = (addOrderForm.items || []).filter((item) => {
+      return item.productId?.trim() || item.productName?.trim() || safeNumber(item.price, 0) > 0 || safeNumber(item.quantity, 0) > 0;
+    });
+
+    if (validItems.length === 0) {
+      showSnackbar('Please add at least one product', 'warning');
+      return;
+    }
+
+    const hasInvalidItem = validItems.some((item, index) => {
+      const price = safeNumber(item.price, 0);
+      const quantity = safeNumber(item.quantity, 0);
+      return !item.productId?.trim() || !item.productName?.trim() || price <= 0 || quantity < 1;
+    });
+
+    if (hasInvalidItem) {
+      showSnackbar('Please complete every product row with valid product, price and quantity', 'warning');
       return;
     }
 
@@ -584,12 +648,12 @@ const PharmaOrder = () => {
       email: addOrderForm.email.trim(),
       phone,
       address: addOrderForm.address.trim(),
-      items: [{
-        productId: addOrderForm.productId.trim(),
-        name: addOrderForm.productName.trim(),
-        quantity,
-        price
-      }],
+      items: validItems.map((item) => ({
+        productId: item.productId.trim(),
+        name: item.productName.trim(),
+        quantity: safeNumber(item.quantity, 1),
+        price: safeNumber(item.price, 0)
+      })),
       totalAmount: parseFloat(addOrderTotalAmount.toFixed(2)),
       baseAmount: parseFloat(addOrderBaseAmount.toFixed(2)),
       codCharge: safeNumber(addOrderForm.codCharge, 0),
@@ -924,8 +988,8 @@ const PharmaOrder = () => {
       if (newPaymentStatus === 'Paid') {
         backendStatus = 'captured';
       } else if (newPaymentStatus === 'COD') {
-        backendStatus = 'cod';
-        displayStatus = 'COD';
+        backendStatus = 'captured';
+        displayStatus = 'Paid';
       } else if (newPaymentStatus === 'Pending') {
         backendStatus = 'pending';
       }
@@ -1295,6 +1359,7 @@ const PharmaOrder = () => {
                     const items = order.items || [];
                     const firstItem = items[0];
                     const currentPaymentStatus = getPaymentStatusValue(order);
+                    const rowPaymentStatusOptions = getPaymentDropdownOptions(currentPaymentStatus);
                     
                     return (
                       <TableRow key={order._id} hover sx={{ '&:last-child td, &:last-child th': { border: 0 } }}>
@@ -1350,11 +1415,11 @@ const PharmaOrder = () => {
                             <FormControl size="small" sx={{ minWidth: '90px' }}>
                               <Select
                                 value={currentPaymentStatus}
-                                disabled={updatingPaymentId === order._id}
+                                disabled={updatingPaymentId === order._id || currentPaymentStatus === 'Paid'}
                                 onChange={(e) => updatePaymentStatus(order._id, e.target.value)}
                                 sx={{ fontSize: '11px', height: '28px' }}
                               >
-                                {paymentStatusOptions.map((status) => (
+                                {rowPaymentStatusOptions.map((status) => (
                                   <MenuItem key={status} value={status} sx={{ fontSize: '11px', py: 0.5 }}>
                                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
                                       <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: 
@@ -1595,50 +1660,127 @@ const PharmaOrder = () => {
                 required
               />
             </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Product ID"
-                value={addOrderForm.productId}
-                onChange={(e) => handleAddOrderFieldChange('productId', e.target.value)}
-                required
-                helperText="Auto-filled after product selection"
-              />
-            </Grid>
-            <Grid item xs={12} md={6}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Product Name"
-                value={addOrderForm.productName}
-                onChange={(e) => handleAddOrderFieldChange('productName', e.target.value)}
-                required
-              />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Price"
-                type="number"
-                value={addOrderForm.price}
-                onChange={(e) => handleAddOrderFieldChange('price', e.target.value)}
-                required
-                inputProps={{ min: 0, step: '0.01' }}
-              />
-            </Grid>
-            <Grid item xs={12} md={4}>
-              <TextField
-                fullWidth
-                size="small"
-                label="Quantity"
-                type="number"
-                value={addOrderForm.quantity}
-                onChange={(e) => handleAddOrderFieldChange('quantity', e.target.value)}
-                required
-                inputProps={{ min: 1, step: 1 }}
-              />
+            <Grid item xs={12}>
+              <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#f8fafc' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                  <Typography variant="subtitle2" fontSize="12px" fontWeight={600}>
+                    Order Items
+                  </Typography>
+                  <Button size="small" variant="outlined" startIcon={<AddIcon />} onClick={handleAddOrderItem}>
+                    Add Item
+                  </Button>
+                </Box>
+
+                <Stack spacing={1.5}>
+                  {addOrderForm.items.map((item, index) => (
+                    <Paper key={item.localId} variant="outlined" sx={{ p: 1.25, bgcolor: '#ffffff' }}>
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                        <Typography variant="body2" fontSize="12px" fontWeight={600}>
+                          Item {index + 1}
+                        </Typography>
+                        <Button
+                          size="small"
+                          color="error"
+                          onClick={() => handleRemoveOrderItem(index)}
+                          disabled={addOrderForm.items.length === 1}
+                        >
+                          Remove
+                        </Button>
+                      </Box>
+
+                      <Grid container spacing={1.5}>
+                        <Grid item xs={12} md={6}>
+                          <Autocomplete
+                            size="small"
+                            disablePortal
+                            openOnFocus
+                            loading={productLoading}
+                            loadingText="Loading products..."
+                            noOptionsText={productLoading ? 'Loading products...' : 'No products found'}
+                            options={products}
+                            value={products.find((product) => product._id === item.productId) || null}
+                            getOptionLabel={(product) => product?.name || ''}
+                            isOptionEqualToValue={(option, value) => option._id === value?._id}
+                            onChange={(event, selectedProduct) => handleOrderItemChange(index, 'productId', selectedProduct?._id || '')}
+                            renderOption={(props, product) => (
+                              <li {...props} key={product._id}>
+                                <Box>
+                                  <Typography variant="body2" fontSize="13px">{product.name}</Typography>
+                                  <Typography variant="caption" color="text.secondary">
+                                    {safeString(product.category, 'Product')} {getProductPrice(product, addOrderForm.isWholesaler) ? `- â‚¹${getProductPrice(product, addOrderForm.isWholesaler)}` : ''}
+                                  </Typography>
+                                </Box>
+                              </li>
+                            )}
+                            renderInput={(params) => (
+                              <TextField
+                                {...params}
+                                label="Search Product"
+                                placeholder="Type product name"
+                                required
+                                InputProps={{
+                                  ...params.InputProps,
+                                  endAdornment: (
+                                    <>
+                                      {productLoading ? <CircularProgress color="inherit" size={16} /> : null}
+                                      {params.InputProps.endAdornment}
+                                    </>
+                                  )
+                                }}
+                              />
+                            )}
+                          />
+                        </Grid>
+                        <Grid item xs={12} md={6}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label="Product ID"
+                            value={item.productId}
+                            onChange={(e) => handleOrderItemChange(index, 'productId', e.target.value)}
+                            required
+                            helperText="Auto-filled after product selection"
+                          />
+                        </Grid>
+                        <Grid item xs={12} md={6}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label="Product Name"
+                            value={item.productName}
+                            onChange={(e) => handleOrderItemChange(index, 'productName', e.target.value)}
+                            required
+                          />
+                        </Grid>
+                        <Grid item xs={12} md={3}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label="Price"
+                            type="number"
+                            value={item.price}
+                            onChange={(e) => handleOrderItemChange(index, 'price', e.target.value)}
+                            required
+                            inputProps={{ min: 0, step: '0.01' }}
+                          />
+                        </Grid>
+                        <Grid item xs={12} md={3}>
+                          <TextField
+                            fullWidth
+                            size="small"
+                            label="Quantity"
+                            type="number"
+                            value={item.quantity}
+                            onChange={(e) => handleOrderItemChange(index, 'quantity', e.target.value)}
+                            required
+                            inputProps={{ min: 1, step: 1 }}
+                          />
+                        </Grid>
+                      </Grid>
+                    </Paper>
+                  ))}
+                </Stack>
+              </Paper>
             </Grid>
             <Grid item xs={12} md={4}>
               <TextField

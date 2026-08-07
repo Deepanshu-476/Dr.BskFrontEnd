@@ -564,11 +564,13 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.85);
+    background: rgba(0, 0, 0, 0.82);
     display: flex;
     align-items: flex-end;
-    z-index: 2000;
+    z-index: 99999;
     animation: fadeIn 0.3s ease;
+    padding: 12px;
+    box-sizing: border-box;
 }
 
 @keyframes fadeIn {
@@ -580,10 +582,13 @@
     background: white;
     border-radius: 20px 20px 0 0;
     width: 100%;
-    max-height: 90vh;
-    overflow-y: auto;
+    max-height: calc(100dvh - 24px);
+    overflow: hidden;
     animation: slideUp 0.3s ease;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
 }
 
 @keyframes slideUp {
@@ -597,11 +602,10 @@
 
 /* Modal Header */
 .modal-header-whatsapp {
-    padding: 24px 20px 20px;
+    padding: 20px;
     background: white;
     border-bottom: 1px solid #f0f0f0;
-    position: sticky;
-    top: 0;
+    flex: 0 0 auto;
     z-index: 10;
     border-radius: 20px 20px 0 0;
 }
@@ -640,7 +644,7 @@
 }
 
 .modal-main-title {
-    font-size: 28px;
+    font-size: 24px;
     font-weight: 700;
     color: #333;
     margin: 0 0 12px 0;
@@ -655,7 +659,7 @@
 }
 
 .modal-order-id-detail {
-    font-size: 16px;
+    font-size: 14px;
     font-weight: 600;
     color: #68171b;
     background: #f8f0f1;
@@ -664,23 +668,31 @@
 }
 
 .modal-order-date-detail {
-    font-size: 15px;
+    font-size: 14px;
     color: #666;
     font-weight: 400;
 }
 
 /* Modal Sections Container */
 .modal-sections-container {
-    padding: 0 20px 20px;
+    padding: 18px 20px 28px;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 /* Plain Modal Sections */
 .modal-section-plain {
-    margin-bottom: 32px;
+    margin-bottom: 20px;
+}
+
+.modal-section-plain:last-child {
+    margin-bottom: 0;
 }
 
 .section-title-main {
-    font-size: 24px;
+    font-size: 21px;
     font-weight: 700;
     color: #333;
     margin: 0 0 20px 0;
@@ -806,6 +818,7 @@
     border-radius: 8px;
     border-left: 3px solid #68171b;
     margin-top: 4px;
+    overflow-wrap: anywhere;
 }
 
 /* Items List - Plain Style */
@@ -933,18 +946,19 @@
 
 /* Modal Bottom Actions */
 .modal-bottom-actions {
-    padding: 20px;
+    padding: 16px 20px;
     border-top: 1px solid #f0f0f0;
     background: white;
-    position: sticky;
-    bottom: 0;
+    flex: 0 0 auto;
     display: flex;
     gap: 12px;
+    box-shadow: 0 -12px 28px rgba(0, 0, 0, 0.08);
 }
 
 .close-modal-button {
     flex: 1;
-    padding: 16px;
+    min-height: 52px;
+    padding: 14px 16px;
     background: #68171b;
     color: white;
     border: none;
@@ -963,7 +977,8 @@
 
 .download-invoice-button {
     flex: 1;
-    padding: 16px;
+    min-height: 52px;
+    padding: 14px 16px;
     background: transparent;
     color: #68171b;
     border: 2px solid #68171b;
@@ -1122,13 +1137,14 @@
     .modal-overlay-whatsapp {
         align-items: center;
         justify-content: center;
-        padding: 20px;
+        padding: 24px;
     }
     
     .modal-content-whatsapp {
         border-radius: 20px;
-        max-width: 600px;
-        max-height: 85vh;
+        width: min(920px, calc(100vw - 48px));
+        max-width: 920px;
+        max-height: calc(100dvh - 48px);
         animation: modalFadeIn 0.3s ease;
     }
     
@@ -1144,18 +1160,22 @@
     }
     
     .modal-header-whatsapp {
-        padding: 24px 24px 20px;
+        padding: 22px 28px 18px;
     }
     
     .modal-sections-container {
-        padding: 0 24px 20px;
+        padding: 22px 28px 28px;
     }
     
     .modal-section-plain {
         padding: 24px;
-        background: #fafafa;
-        border-radius: 12px;
+        background: #fff;
+        border-radius: 10px;
         border: 1px solid #f0f0f0;
+    }
+
+    .modal-bottom-actions {
+        padding: 18px 28px;
     }
 }
 
@@ -1166,7 +1186,7 @@
     }
     
     .modal-content-whatsapp {
-        max-width: 700px;
+        max-width: 920px;
     }
 }
 
@@ -1203,11 +1223,38 @@
     }
     
     .modal-overlay-whatsapp {
-        padding: 5px;
+        padding: 8px;
     }
     
     .modal-content-whatsapp {
-        max-height: 90vh;
+        max-height: calc(100dvh - 16px);
+    }
+
+    .modal-header-whatsapp {
+        padding: 16px;
+    }
+
+    .modal-main-title {
+        font-size: 22px;
+    }
+
+    .modal-sections-container {
+        padding: 16px 16px 22px;
+    }
+
+    .section-title-main {
+        font-size: 20px;
+    }
+
+    .modal-bottom-actions {
+        flex-direction: column;
+        padding: 14px 16px;
+    }
+
+    .download-invoice-button,
+    .close-modal-button {
+        width: 100%;
+        min-height: 48px;
     }
 }
 

@@ -66,6 +66,7 @@ export const openMagicCheckout = async ({
     ...(userData?.phone || userData?.mobile
       ? { phone: userData.phone || userData.mobile }
       : {}),
+    userName: userData?.name || "",
   };
 
   const orderResponse = await axiosInstance.post(
