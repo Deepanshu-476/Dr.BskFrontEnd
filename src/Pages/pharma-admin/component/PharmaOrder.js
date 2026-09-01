@@ -27,6 +27,7 @@ import {
   IconButton,
   Tooltip,
   Snackbar,
+  InputLabel,
   Select,
   MenuItem,
   FormControl,
@@ -253,6 +254,8 @@ const PharmaOrder = () => {
     email: '',
     phone: '',
     address: '',
+    pincode: '',
+    paymentMethod: 'cod',
     codCharge: 99,
     isWholesaler: false,
     items: [createEmptyAddOrderItem()]
@@ -587,6 +590,8 @@ const PharmaOrder = () => {
       email: '',
       phone: '',
       address: '',
+      pincode: '',
+      paymentMethod: 'cod',
       codCharge: 99,
       isWholesaler: false,
       items: [createEmptyAddOrderItem()]
@@ -606,11 +611,22 @@ const PharmaOrder = () => {
   }, 0);
   const addOrderTotalAmount = addOrderBaseAmount + safeNumber(addOrderForm.codCharge, 0);
 
+  const handleAddOrderPaymentMethodChange = (event) => {
+    const paymentMethod = event.target.value;
+    setAddOrderForm((prev) => ({
+      ...prev,
+      paymentMethod,
+      codCharge: paymentMethod === 'paid' ? 0 : (safeNumber(prev.codCharge, 0) === 0 ? 99 : prev.codCharge)
+    }));
+  };
+
   const handleCreateManualOrder = async () => {
     const phone = safeString(addOrderForm.phone).replace(/^\+91/, '').replace(/^91/, '').trim();
 
-    if (!addOrderForm.customerName.trim() || !addOrderForm.email.trim() || !addOrderForm.address.trim()) {
-      showSnackbar('Please fill customer name, email and address', 'warning');
+    const pincode = safeString(addOrderForm.pincode).trim();
+
+    if (!addOrderForm.customerName.trim() || !addOrderForm.email.trim() || !addOrderForm.address.trim() || !pincode) {
+      showSnackbar('Please fill customer name, email, address and pincode', 'warning');
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addOrderForm.email.trim())) {
@@ -619,6 +635,10 @@ const PharmaOrder = () => {
     }
     if (!/^\d{10}$/.test(phone)) {
       showSnackbar('Please enter a valid 10-digit phone number', 'warning');
+      return;
+    }
+    if (!/^\d{6}$/.test(pincode)) {
+      showSnackbar('Please enter a valid 6-digit pincode', 'warning');
       return;
     }
 
@@ -648,6 +668,12 @@ const PharmaOrder = () => {
       email: addOrderForm.email.trim(),
       phone,
       address: addOrderForm.address.trim(),
+      pincode,
+      shippingAddress: {
+        line1: addOrderForm.address.trim(),
+        zipcode: pincode,
+        country: 'India'
+      },
       items: validItems.map((item) => ({
         productId: item.productId.trim(),
         name: item.productName.trim(),
@@ -659,8 +685,8 @@ const PharmaOrder = () => {
       codCharge: safeNumber(addOrderForm.codCharge, 0),
       isGuest: true,
       isWholesaler: addOrderForm.isWholesaler,
-      paymentMethod: 'cod',
-      paymentStatus: 'pending'
+      paymentMethod: addOrderForm.paymentMethod,
+      paymentStatus: addOrderForm.paymentMethod === 'paid' ? 'paid' : 'pending'
     };
 
     setAddOrderSubmitting(true);
@@ -1660,6 +1686,17 @@ const PharmaOrder = () => {
                 required
               />
             </Grid>
+            <Grid item xs={12} md={6}>
+              <TextField
+                fullWidth
+                size="small"
+                label="Pincode"
+                value={addOrderForm.pincode}
+                onChange={(e) => handleAddOrderFieldChange('pincode', e.target.value.replace(/\D/g, '').slice(0, 6))}
+                required
+                inputProps={{ maxLength: 6, inputMode: 'numeric' }}
+              />
+            </Grid>
             <Grid item xs={12}>
               <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#f8fafc' }}>
                 <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
@@ -1783,6 +1820,20 @@ const PharmaOrder = () => {
               </Paper>
             </Grid>
             <Grid item xs={12} md={4}>
+              <FormControl fullWidth size="small">
+                <InputLabel id="manual-order-payment-method-label">Payment Method</InputLabel>
+                <Select
+                  labelId="manual-order-payment-method-label"
+                  value={addOrderForm.paymentMethod}
+                  label="Payment Method"
+                  onChange={handleAddOrderPaymentMethodChange}
+                >
+                  <MenuItem value="cod">Cash on Delivery</MenuItem>
+                  <MenuItem value="paid">Paid</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+            <Grid item xs={12} md={4}>
               <TextField
                 fullWidth
                 size="small"
@@ -1791,6 +1842,7 @@ const PharmaOrder = () => {
                 value={addOrderForm.codCharge}
                 onChange={(e) => handleAddOrderFieldChange('codCharge', e.target.value)}
                 inputProps={{ min: 0, step: '0.01' }}
+                disabled={addOrderForm.paymentMethod === 'paid'}
               />
             </Grid>
             <Grid item xs={12}>
@@ -1798,7 +1850,9 @@ const PharmaOrder = () => {
                 <Grid container spacing={1}>
                   <Grid item xs={12} md={3}>
                     <Typography variant="caption" color="text.secondary">Payment Method</Typography>
-                    <Typography variant="body2" fontWeight={600}>Cash on Delivery</Typography>
+                    <Typography variant="body2" fontWeight={600}>
+                      {addOrderForm.paymentMethod === 'paid' ? 'Paid' : 'Cash on Delivery'}
+                    </Typography>
                   </Grid>
                   <Grid item xs={12} md={3}>
                     <Typography variant="caption" color="text.secondary">Price Type</Typography>
